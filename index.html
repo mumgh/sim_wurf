@@ -35,7 +35,7 @@
   .side{display:flex; flex-direction:column; gap:12px; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch}
   .card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px}
   .card h2{font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 8px; font-weight:600}
-  .charts{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+  .charts{display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px}
   .chart{height:210px; position:relative; padding:0}
   .chart canvas{position:absolute; inset:0; width:100%; height:100%}
 
@@ -72,13 +72,12 @@
   .formula{font-size:13px; color:var(--muted); margin-top:8px}
   .hidden{display:none}
 
-  @media (max-width:1100px){ .charts{grid-template-columns:1fr} .chart{height:180px} }
+  @media (max-width:1100px) and (orientation:portrait){ .charts{grid-template-columns:1fr} .chart{height:170px} }
   @media (max-width:720px){
     body{height:auto}
     main{grid-template-columns:1fr}
     .scene{height:62vh}
     .side{overflow:visible}
-    .charts{grid-template-columns:1fr 1fr}
   }
   @media (max-width:520px){ .charts{grid-template-columns:1fr} .grid2{grid-template-columns:1fr} }
 </style>
@@ -146,6 +145,7 @@
         <label><input type="checkbox" id="optOffset" checked> Bilder seitlich versetzen</label>
         <label><input type="checkbox" id="optLabels" checked> Bildnummern</label>
         <label><input type="checkbox" id="optVec"> Geschwindigkeitspfeile</label>
+        <label><input type="checkbox" id="optAcc"> Beschleunigungspfeile</label>
         <label><input type="checkbox" id="optTable"> Messwerttabelle</label>
         <label><input type="checkbox" id="optResults"> Ergebnisse</label>
       </div>
@@ -154,6 +154,7 @@
     <div class="charts">
       <div class="card chart"><canvas id="chartH"></canvas></div>
       <div class="card chart"><canvas id="chartV"></canvas></div>
+      <div class="card chart"><canvas id="chartA"></canvas></div>
     </div>
 
     <div class="card hidden" id="tableCard">
@@ -164,7 +165,7 @@
     <div class="card hidden" id="resultsCard">
       <h2>Ergebnisse</h2>
       <div class="results" id="results"></div>
-      <div class="formula">h(t) = h₀ + v₀·t − ½·g·t² &nbsp;·&nbsp; v(t) = v₀ − g·t</div>
+      <div class="formula">h(t) = h₀ + v₀·t − ½·g·t² &nbsp;·&nbsp; v(t) = v₀ − g·t &nbsp;·&nbsp; a(t) = −g</div>
     </div>
   </section>
 </main>
@@ -177,7 +178,7 @@
   const S = {
     v0: 15, h0: 0, g: 9.81, dt: 0.2, speed: 0.5,
     t: 0, running: false,
-    offset: true, labels: true, vec: false, table: false, results: false,
+    offset: true, labels: true, vec: false, acc: false, table: false, results: false,
     selected: null
   };
   let ghosts = [];          // Bildschirmpositionen der Blitzbilder für das Antippen
@@ -295,12 +296,17 @@
     const vmax = Math.max(S.v0, vImpact(), 0.1);
     const pxPerMs = Math.min(70, (gy - TOP) * 0.22) / vmax;
 
+    // Beschleunigung: fester Maßstab, damit Erde/Mond/Mars/Jupiter vergleichbar sind
+    const pxPerMs2 = Math.min(3.5, (gy - TOP) * 0.12 / 24.79);
+    const both = S.vec && S.acc, sh = both ? Math.max(2.5, r * 0.55) : 0;
+
     const kmax = flashesSoFar();
     ghosts = [];
     for (let k = 0; k <= kmax; k++){
       const tk = k * S.dt, x = X(tk), y = Y(h(tk));
       ghosts.push({k, x, y, t: tk});
-      if (S.vec) arrow(ctx, x, y, y - v(tk) * pxPerMs, S.vec ? "rgba(56,189,248,0.9)" : "");
+      if (S.vec) arrow(ctx, x - sh, y, y - v(tk) * pxPerMs, "rgba(56,189,248,0.95)");
+      if (S.acc) arrow(ctx, x + sh, y, y - a() * pxPerMs2, "rgba(244,114,182,0.95)");
     }
     // Blitzbilder (gleich hell wie bei echter Stroboskopaufnahme)
     ctx.save();
@@ -317,10 +323,12 @@
       ctx.textBaseline = "middle";
       for (const gh of ghosts){
         if (useOffset){
-          // Nummer auf der Seite ohne Geschwindigkeitspfeil
-          const below = S.vec && v(gh.t) > 0;
-          ctx.textAlign = "center";
-          ctx.fillText(String(gh.k), gh.x, gh.y + (below ? r + 9 : -(r + 9)));
+          // Nummer dort, wo kein Pfeil ist
+          const upBusy = S.vec && v(gh.t) > 0;
+          const downBusy = S.acc || (S.vec && v(gh.t) < 0);
+          if (!upBusy){ ctx.textAlign = "center"; ctx.fillText(String(gh.k), gh.x, gh.y - (r + 9)); }
+          else if (!downBusy){ ctx.textAlign = "center"; ctx.fillText(String(gh.k), gh.x, gh.y + r + 9); }
+          else { ctx.textAlign = "right"; ctx.fillText(String(gh.k), gh.x - r - sh - 6, gh.y); }
         }
         else {
           const up = v(gh.t) >= 0;
@@ -348,6 +356,7 @@
 
       const lines = ["Bild " + sel.k, "t = " + fmt(sel.t, 2) + " s", "h = " + fmt(h(sel.t), 2) + " m"];
       if (S.vec) lines.push("v = " + fmt(v(sel.t), 2) + " m/s");
+      if (S.acc) lines.push("a = " + fmt(a(), 2) + " m/s²");
       ctx.font = "13px -apple-system, system-ui, sans-serif";
       const bw = Math.max(...lines.map(s => ctx.measureText(s).width)) + 20, bh = lines.length * 18 + 12;
       let bx = sel.x + r + 12, by = sel.y - bh / 2;
@@ -363,6 +372,9 @@
     ctx.font = "12px -apple-system, system-ui, sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "top";
     ctx.fillStyle = "rgba(255,255,255,0.6)";
     ctx.fillText("Blitzabstand Δt = " + fmt(S.dt, 2) + " s", W - 12, 10);
+    let ly = 28;
+    if (S.vec){ ctx.fillStyle = "rgba(56,189,248,1)"; ctx.fillText("↑ Geschwindigkeit v", W - 12, ly); ly += 16; }
+    if (S.acc){ ctx.fillStyle = "rgba(244,114,182,1)"; ctx.fillText("↓ Beschleunigung a", W - 12, ly); }
   }
   function roundRect(ctx, x, y, w, hh, rr){
     ctx.beginPath(); ctx.moveTo(x + rr, y); ctx.arcTo(x + w, y, x + w, y + hh, rr); ctx.arcTo(x + w, y + hh, x, y + hh, rr);
@@ -370,7 +382,8 @@
   }
 
   // ---------- Diagramme ----------
-  const chartH = document.getElementById("chartH"), chartV = document.getElementById("chartV");
+  const chartH = document.getElementById("chartH"), chartV = document.getElementById("chartV"), chartA = document.getElementById("chartA");
+  const a = () => -S.g;
   function drawChart(cv, kind){
     const {ctx, W, H} = prep(cv);
     const T = tEnd();
@@ -378,7 +391,8 @@
     const tStep = niceStep(Math.max(T, 0.5), 6), tMax = Math.max(tStep, Math.ceil((T - 1e-9) / tStep) * tStep);
     let yMin, yMax;
     if (kind === "h"){ yMin = 0; yMax = Math.max(hMax(), 0.5); }
-    else { yMin = -Math.max(vImpact(), 0.5); yMax = Math.max(S.v0, 0.5); }
+    else if (kind === "v"){ yMin = -Math.max(vImpact(), 0.5); yMax = Math.max(S.v0, 0.5); }
+    else { yMin = -S.g; yMax = S.g * 0.25; }
     const yStep = niceStep(yMax - yMin, 5);
     yMin = Math.floor(yMin / yStep + 1e-9) * yStep; yMax = Math.ceil(yMax / yStep - 1e-9) * yStep;
     const X = t => L + (t / tMax) * (W - L - R);
@@ -405,12 +419,12 @@
     ctx.beginPath(); ctx.moveTo(L, TOP); ctx.lineTo(L, H - B); ctx.stroke();
     ctx.fillStyle = "#374151"; ctx.font = "12px -apple-system, system-ui, sans-serif";
     ctx.textAlign = "left"; ctx.textBaseline = "top";
-    ctx.fillText(kind === "h" ? "h in m" : "v in m/s", 8, 8);
+    ctx.fillText(kind === "h" ? "h in m" : kind === "v" ? "v in m/s" : "a in m/s²", 8, 8);
     ctx.textAlign = "right"; ctx.textBaseline = "bottom";
     ctx.fillText("t in s", W - R, H - 2);
     if (T <= 0) return;
 
-    const f = kind === "h" ? h : v;
+    const f = kind === "h" ? h : kind === "v" ? v : a;
     const tc = Math.min(S.t, T);
     // Kurve bis zur aktuellen Zeit
     ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 2.2;
@@ -439,16 +453,16 @@
   function updateTable(){
     if (!S.table) return;
     const kmax = tEnd() > 0 ? flashesSoFar() : -1;
-    const key = [kmax, S.vec, S.selected, S.dt, S.v0, S.h0, S.g].join("|");
+    const key = [kmax, S.vec, S.acc, S.selected, S.dt, S.v0, S.h0, S.g].join("|");
     if (key === tableKey) return;
     tableKey = key;
-    let html = "<thead><tr><th>Bild</th><th>t in s</th><th>h in m</th>" + (S.vec ? "<th>v in m/s</th>" : "") + "</tr></thead><tbody>";
+    let html = "<thead><tr><th>Bild</th><th>t in s</th><th>h in m</th>" + (S.vec ? "<th>v in m/s</th>" : "") + (S.acc ? "<th>a in m/s²</th>" : "") + "</tr></thead><tbody>";
     for (let k = 0; k <= kmax; k++){
       const t = k * S.dt;
       html += '<tr data-k="' + k + '"' + (S.selected === k ? ' class="sel"' : "") + "><td>" + k + "</td><td>" + fmt(t, 2) + "</td><td>" + fmt(h(t), 2) + "</td>" +
-              (S.vec ? "<td>" + fmt(v(t), 2) + "</td>" : "") + "</tr>";
+              (S.vec ? "<td>" + fmt(v(t), 2) + "</td>" : "") + (S.acc ? "<td>" + fmt(a(), 2) + "</td>" : "") + "</tr>";
     }
-    if (kmax < 0) html += '<tr><td colspan="4" style="text-align:left;color:#6b7280">Noch keine Blitzbilder.</td></tr>';
+    if (kmax < 0) html += '<tr><td colspan="5" style="text-align:left;color:#6b7280">Noch keine Blitzbilder.</td></tr>';
     tableEl.innerHTML = html + "</tbody>";
     const selRow = tableEl.querySelector("tr.sel");
     if (selRow) selRow.scrollIntoView({block: "nearest"});
@@ -468,7 +482,8 @@
       ["Steigzeit t_S = v₀/g", fmt(Math.max(S.v0, 0) / S.g, 2) + " s"],
       ["Maximale Höhe h_max", fmt(hMax(), 2) + " m"],
       ["Flugzeit bis zum Boden", fmt(T, 2) + " s"],
-      ["Aufprallgeschwindigkeit", fmt(-vImpact(), 2) + " m/s"]
+      ["Aufprallgeschwindigkeit", fmt(-vImpact(), 2) + " m/s"],
+      ["Beschleunigung a = −g", fmt(-S.g, 2) + " m/s²"]
     ];
     el.innerHTML = items.map(([k, val]) => '<div class="res"><div class="k">' + k + '</div><div class="v">' + val + "</div></div>").join("");
   }
@@ -507,7 +522,7 @@
   ["v0", "h0", "g", "dt"].forEach(id => $(id).addEventListener("input", () => { readParams(); reset(); }));
   $("speed").addEventListener("input", () => { S.speed = +$("speed").value; });
 
-  const toggles = {optOffset: "offset", optLabels: "labels", optVec: "vec", optTable: "table", optResults: "results"};
+  const toggles = {optOffset: "offset", optLabels: "labels", optVec: "vec", optAcc: "acc", optTable: "table", optResults: "results"};
   for (const [id, key] of Object.entries(toggles)){
     $(id).addEventListener("change", () => {
       S[key] = $(id).checked;
@@ -544,7 +559,7 @@
     if (dirty){
       dirty = false;
       $("clock").textContent = fmt(Math.min(S.t, tEnd()), 2);
-      drawScene(); drawChart(chartH, "h"); drawChart(chartV, "v"); updateTable();
+      drawScene(); drawChart(chartH, "h"); drawChart(chartV, "v"); drawChart(chartA, "a"); updateTable();
     }
     requestAnimationFrame(frame);
   }
