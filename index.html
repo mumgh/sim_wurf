@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Senkrechter Wurf – Stroboskop</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Senkr. Wurf">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0f172a">
+<style>
+  :root{
+    --bg:#f3f4f6; --panel:#ffffff; --ink:#111827; --muted:#6b7280; --line:#e5e7eb;
+    --accent:#2563eb; --accent-ink:#ffffff; --scene:#0b1220; --ball:#fbbf24; --vec:#38bdf8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+    -webkit-text-size-adjust:100%;
+    display:flex; flex-direction:column; height:100dvh;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  header{padding:10px 16px 8px; display:flex; align-items:baseline; gap:14px; flex-wrap:wrap}
+  h1{font-size:19px; margin:0; font-weight:650}
+  header .sub{color:var(--muted); font-size:13px}
+  main{flex:1; min-height:0; display:grid; grid-template-columns:minmax(300px,42%) 1fr; gap:12px; padding:0 12px 12px}
+  .scene{position:relative; background:var(--scene); border-radius:14px; overflow:hidden; min-height:320px}
+  .scene canvas{position:absolute; inset:0; width:100%; height:100%; touch-action:none}
+  .side{display:flex; flex-direction:column; gap:12px; min-height:0; overflow:auto; -webkit-overflow-scrolling:touch}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px}
+  .card h2{font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 8px; font-weight:600}
+  .charts{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+  .chart{height:210px; position:relative; padding:0}
+  .chart canvas{position:absolute; inset:0; width:100%; height:100%}
+
+  .transport{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+  button{
+    font:inherit; font-weight:600; border:1px solid var(--line); background:#fff; color:var(--ink);
+    border-radius:10px; padding:10px 16px; min-height:44px; cursor:pointer; touch-action:manipulation;
+  }
+  button.primary{background:var(--accent); color:var(--accent-ink); border-color:var(--accent); min-width:110px}
+  button:active{transform:translateY(1px)}
+  .clock{margin-left:auto; font-variant-numeric:tabular-nums; font-size:22px; font-weight:650}
+  .clock small{font-size:13px; color:var(--muted); font-weight:500}
+
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:10px 18px; margin-top:12px}
+  label.field{display:flex; flex-direction:column; gap:4px; font-size:14px}
+  .field .row{display:flex; justify-content:space-between; align-items:baseline; gap:8px}
+  .field output{font-variant-numeric:tabular-nums; font-weight:650; white-space:nowrap}
+  input[type=range]{width:100%; height:32px; accent-color:var(--accent)}
+  select{font:inherit; padding:8px 10px; min-height:40px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--ink)}
+  .toggles{display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:12px}
+  .toggles label{display:flex; align-items:center; gap:8px; font-size:14px; min-height:32px; cursor:pointer}
+  .toggles input{width:20px; height:20px; accent-color:var(--accent)}
+
+  table{border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; font-size:14px}
+  th,td{padding:5px 8px; text-align:right; border-bottom:1px solid var(--line)}
+  th{color:var(--muted); font-weight:600; position:sticky; top:0; background:#fff}
+  td:first-child,th:first-child{text-align:left}
+  tr.sel td{background:#fef3c7}
+  .tablewrap{max-height:260px; overflow:auto}
+  .results{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px}
+  .res{background:#f9fafb; border-radius:10px; padding:8px 10px}
+  .res .k{font-size:12px; color:var(--muted)}
+  .res .v{font-size:17px; font-weight:650; font-variant-numeric:tabular-nums}
+  .formula{font-size:13px; color:var(--muted); margin-top:8px}
+  .hidden{display:none}
+
+  @media (max-width:1100px){ .charts{grid-template-columns:1fr} .chart{height:180px} }
+  @media (max-width:720px){
+    body{height:auto}
+    main{grid-template-columns:1fr}
+    .scene{height:62vh}
+    .side{overflow:visible}
+    .charts{grid-template-columns:1fr 1fr}
+  }
+  @media (max-width:520px){ .charts{grid-template-columns:1fr} .grid2{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<header>
+  <h1>Senkrechter Wurf – Stroboskopaufnahme</h1>
+  <span class="sub">Orientierung nach oben positiv · Luftwiderstand vernachlässigt · Bild antippen zum Ablesen</span>
+</header>
+
+<main>
+  <section class="scene" id="sceneWrap"><canvas id="scene"></canvas></section>
+
+  <section class="side">
+    <div class="card">
+      <div class="transport">
+        <button class="primary" id="btnPlay">▶ Start</button>
+        <button id="btnStep" title="Zum nächsten Blitz">Blitz ▸</button>
+        <button id="btnReset">↺ Zurück</button>
+        <div class="clock">t = <span id="clock">0,00</span> <small>s</small></div>
+      </div>
+
+      <div class="grid2">
+        <label class="field">
+          <span class="row"><span>Abwurfgeschwindigkeit v₀</span><output id="v0Out"></output></span>
+          <input type="range" id="v0" min="0" max="30" step="0.5" value="15">
+        </label>
+        <label class="field">
+          <span class="row"><span>Abwurfhöhe h₀</span><output id="h0Out"></output></span>
+          <input type="range" id="h0" min="0" max="20" step="0.5" value="0">
+        </label>
+        <label class="field">
+          <span>Ortsfaktor g</span>
+          <select id="g">
+            <option value="9.81" selected>Erde – 9,81 m/s²</option>
+            <option value="1.62">Mond – 1,62 m/s²</option>
+            <option value="3.71">Mars – 3,71 m/s²</option>
+            <option value="24.79">Jupiter – 24,79 m/s²</option>
+            <option value="10">Rechenwert – 10 m/s²</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Blitzabstand Δt</span>
+          <select id="dt">
+            <option value="0.05">0,05 s</option>
+            <option value="0.1">0,10 s</option>
+            <option value="0.2" selected>0,20 s</option>
+            <option value="0.25">0,25 s</option>
+            <option value="0.5">0,50 s</option>
+            <option value="1">1,00 s</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Ablaufgeschwindigkeit</span>
+          <select id="speed">
+            <option value="0.1">Zeitlupe 0,1×</option>
+            <option value="0.25">Zeitlupe 0,25×</option>
+            <option value="0.5" selected>Zeitlupe 0,5×</option>
+            <option value="1">Echtzeit 1×</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="toggles">
+        <label><input type="checkbox" id="optOffset" checked> Bilder seitlich versetzen</label>
+        <label><input type="checkbox" id="optLabels" checked> Bildnummern</label>
+        <label><input type="checkbox" id="optVec"> Geschwindigkeitspfeile</label>
+        <label><input type="checkbox" id="optTable"> Messwerttabelle</label>
+        <label><input type="checkbox" id="optResults"> Ergebnisse</label>
+      </div>
+    </div>
+
+    <div class="charts">
+      <div class="card chart"><canvas id="chartH"></canvas></div>
+      <div class="card chart"><canvas id="chartV"></canvas></div>
+    </div>
+
+    <div class="card hidden" id="tableCard">
+      <h2>Messwerte der Blitzbilder</h2>
+      <div class="tablewrap"><table id="table"></table></div>
+    </div>
+
+    <div class="card hidden" id="resultsCard">
+      <h2>Ergebnisse</h2>
+      <div class="results" id="results"></div>
+      <div class="formula">h(t) = h₀ + v₀·t − ½·g·t² &nbsp;·&nbsp; v(t) = v₀ − g·t</div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Zustand ----------
+  const S = {
+    v0: 15, h0: 0, g: 9.81, dt: 0.2, speed: 0.5,
+    t: 0, running: false,
+    offset: true, labels: true, vec: false, table: false, results: false,
+    selected: null
+  };
+  let ghosts = [];          // Bildschirmpositionen der Blitzbilder für das Antippen
+  let dirty = true;
+
+  // ---------- Physik ----------
+  const h = t => S.h0 + S.v0 * t - 0.5 * S.g * t * t;
+  const v = t => S.v0 - S.g * t;
+  function tEnd(){
+    const d = S.v0 * S.v0 + 2 * S.g * S.h0;
+    return d <= 0 ? 0 : (S.v0 + Math.sqrt(d)) / S.g;
+  }
+  const hMax = () => S.h0 + (S.v0 > 0 ? S.v0 * S.v0 / (2 * S.g) : 0);
+  const vImpact = () => Math.sqrt(S.v0 * S.v0 + 2 * S.g * S.h0);
+  const flashCount = T => Math.floor(T / S.dt + 1e-9) + 1;        // Bilder bis Aufprall
+  const flashesSoFar = () => Math.floor(Math.min(S.t, tEnd()) / S.dt + 1e-9); // höchster Index
+
+  // ---------- Hilfen ----------
+  function fmt(x, d){
+    if (Math.abs(x) < 0.5 * Math.pow(10, -d)) x = 0;
+    return x.toLocaleString("de-DE", {minimumFractionDigits: d, maximumFractionDigits: d});
+  }
+  function niceStep(range, target){
+    const raw = range / target;
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= raw - 1e-12) return m * p;
+    return 10 * p;
+  }
+  function decimalsFor(step){
+    for (let d = 0; d < 4; d++){ const m = step * Math.pow(10, d); if (Math.abs(m - Math.round(m)) < 1e-9) return d; }
+    return 3;
+  }
+  function prep(cv){
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth, H = cv.clientHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)){
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    }
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    return {ctx, W, H};
+  }
+  function arrow(ctx, x, y1, y2, color){
+    const len = y2 - y1;
+    if (Math.abs(len) < 2) return;
+    const dir = Math.sign(len), head = Math.min(8, Math.abs(len) * 0.6);
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2 - dir * head); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, y2); ctx.lineTo(x - 5, y2 - dir * head); ctx.lineTo(x + 5, y2 - dir * head); ctx.closePath(); ctx.fill();
+  }
+
+  // ---------- Szene (Stroboskop) ----------
+  const sceneCv = document.getElementById("scene");
+  function drawScene(){
+    const {ctx, W, H} = prep(sceneCv);
+    const T = tEnd();
+    const L = 56, R = 20, TOP = 34, B = 46;
+    const gy = H - B;
+    const top = Math.max(hMax(), 0.5) * 1.1;
+    const sc = (gy - TOP) / top;
+    const Y = hh => gy - hh * sc;
+
+    // Boden
+    ctx.fillStyle = "#1e293b"; ctx.fillRect(0, gy, W, H - gy);
+    ctx.strokeStyle = "#64748b"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+
+    // Raster + Maßstab
+    const st = niceStep(top, 8), dec = decimalsFor(st);
+    ctx.font = "12px -apple-system, system-ui, sans-serif";
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (let k = 0; k * st <= top + 1e-9; k++){
+      const val = k * st, y = Y(val);
+      ctx.strokeStyle = "rgba(255,255,255,0.07)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(W - R, y); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,0.55)";
+      ctx.beginPath(); ctx.moveTo(L - 6, y); ctx.lineTo(L, y); ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.7)";
+      ctx.fillText(fmt(val, dec), L - 10, y);
+      // Zwischenstriche
+      const y2 = Y(val + st / 2);
+      if (val + st / 2 <= top){ ctx.beginPath(); ctx.moveTo(L - 3, y2); ctx.lineTo(L, y2); ctx.stroke(); }
+    }
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.beginPath(); ctx.moveTo(L, Y(top)); ctx.lineTo(L, gy); ctx.stroke();
+    ctx.textAlign = "left"; ctx.fillStyle = "rgba(255,255,255,0.7)";
+    ctx.fillText("h in m", 10, 16);
+
+    if (T <= 0){
+      ctx.fillStyle = "rgba(255,255,255,0.8)"; ctx.textAlign = "center"; ctx.font = "15px system-ui, sans-serif";
+      ctx.fillText("Bitte v₀ > 0 oder h₀ > 0 wählen.", (L + W) / 2, gy / 2);
+      ghosts = []; return;
+    }
+
+    // Abwurfhöhe
+    if (S.h0 > 0){
+      ctx.setLineDash([5, 5]); ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(L, Y(S.h0)); ctx.lineTo(W - R, Y(S.h0)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+      ctx.fillText("h₀", W - R - 2, Y(S.h0) - 3); ctx.textBaseline = "middle";
+    }
+
+    // horizontale Anordnung
+    const n = flashCount(T);
+    const avail = W - L - R - 44;
+    let dx = 0, x0;
+    const useOffset = S.offset && n > 1;
+    if (useOffset){ dx = Math.min(42, avail / (n - 1)); x0 = L + 26; }
+    else { x0 = L + (W - L - R) / 2; }
+    const X = t => x0 + (useOffset ? (t / S.dt) * dx : 0);
+    const r = useOffset ? Math.max(3.5, Math.min(9, dx * 0.42)) : 9;
+
+    // Pfeilmaßstab
+    const vmax = Math.max(S.v0, vImpact(), 0.1);
+    const pxPerMs = Math.min(70, (gy - TOP) * 0.22) / vmax;
+
+    const kmax = flashesSoFar();
+    ghosts = [];
+    for (let k = 0; k <= kmax; k++){
+      const tk = k * S.dt, x = X(tk), y = Y(h(tk));
+      ghosts.push({k, x, y, t: tk});
+      if (S.vec) arrow(ctx, x, y, y - v(tk) * pxPerMs, S.vec ? "rgba(56,189,248,0.9)" : "");
+    }
+    // Blitzbilder (gleich hell wie bei echter Stroboskopaufnahme)
+    ctx.save();
+    ctx.shadowColor = "rgba(251,191,36,0.8)"; ctx.shadowBlur = 10;
+    for (const gh of ghosts){
+      ctx.fillStyle = S.selected === gh.k ? "#ffffff" : "#fbbf24";
+      ctx.beginPath(); ctx.arc(gh.x, gh.y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    // Bildnummern
+    if (S.labels && (!useOffset || dx >= 14)){
+      ctx.font = "11px -apple-system, system-ui, sans-serif"; ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.textBaseline = "middle";
+      for (const gh of ghosts){
+        if (useOffset){
+          // Nummer auf der Seite ohne Geschwindigkeitspfeil
+          const below = S.vec && v(gh.t) > 0;
+          ctx.textAlign = "center";
+          ctx.fillText(String(gh.k), gh.x, gh.y + (below ? r + 9 : -(r + 9)));
+        }
+        else {
+          const up = v(gh.t) >= 0;
+          ctx.textAlign = up ? "right" : "left";
+          ctx.fillText(String(gh.k), gh.x + (up ? -(r + 8) : (r + 8)), gh.y);
+        }
+      }
+    }
+
+    // aktueller Körper (zwischen den Blitzen nur als Umriss)
+    const tc = Math.min(S.t, T);
+    if (S.running || Math.abs(tc - kmax * S.dt) > 1e-6){
+      const x = X(tc), y = Y(Math.max(h(tc), 0));
+      ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // Auswahl: Ablesehilfe
+    const sel = ghosts.find(gh => gh.k === S.selected);
+    if (sel){
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(255,255,255,0.6)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(L, sel.y); ctx.lineTo(sel.x - r - 2, sel.y); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sel.x, sel.y, r + 4, 0, Math.PI * 2); ctx.stroke();
+
+      const lines = ["Bild " + sel.k, "t = " + fmt(sel.t, 2) + " s", "h = " + fmt(h(sel.t), 2) + " m"];
+      if (S.vec) lines.push("v = " + fmt(v(sel.t), 2) + " m/s");
+      ctx.font = "13px -apple-system, system-ui, sans-serif";
+      const bw = Math.max(...lines.map(s => ctx.measureText(s).width)) + 20, bh = lines.length * 18 + 12;
+      let bx = sel.x + r + 12, by = sel.y - bh / 2;
+      if (bx + bw > W - 6) bx = sel.x - r - 12 - bw;
+      by = Math.max(6, Math.min(gy - bh - 6, by));
+      ctx.fillStyle = "rgba(15,23,42,0.92)"; ctx.strokeStyle = "rgba(255,255,255,0.25)"; ctx.lineWidth = 1;
+      roundRect(ctx, bx, by, bw, bh, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+      lines.forEach((s, i) => ctx.fillText(s, bx + 10, by + 8 + i * 18));
+    }
+
+    // Info oben rechts
+    ctx.font = "12px -apple-system, system-ui, sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "top";
+    ctx.fillStyle = "rgba(255,255,255,0.6)";
+    ctx.fillText("Blitzabstand Δt = " + fmt(S.dt, 2) + " s", W - 12, 10);
+  }
+  function roundRect(ctx, x, y, w, hh, rr){
+    ctx.beginPath(); ctx.moveTo(x + rr, y); ctx.arcTo(x + w, y, x + w, y + hh, rr); ctx.arcTo(x + w, y + hh, x, y + hh, rr);
+    ctx.arcTo(x, y + hh, x, y, rr); ctx.arcTo(x, y, x + w, y, rr); ctx.closePath();
+  }
+
+  // ---------- Diagramme ----------
+  const chartH = document.getElementById("chartH"), chartV = document.getElementById("chartV");
+  function drawChart(cv, kind){
+    const {ctx, W, H} = prep(cv);
+    const T = tEnd();
+    const L = 50, R = 16, TOP = 28, B = 32;
+    const tStep = niceStep(Math.max(T, 0.5), 6), tMax = Math.max(tStep, Math.ceil((T - 1e-9) / tStep) * tStep);
+    let yMin, yMax;
+    if (kind === "h"){ yMin = 0; yMax = Math.max(hMax(), 0.5); }
+    else { yMin = -Math.max(vImpact(), 0.5); yMax = Math.max(S.v0, 0.5); }
+    const yStep = niceStep(yMax - yMin, 5);
+    yMin = Math.floor(yMin / yStep + 1e-9) * yStep; yMax = Math.ceil(yMax / yStep - 1e-9) * yStep;
+    const X = t => L + (t / tMax) * (W - L - R);
+    const Y = val => TOP + (yMax - val) / (yMax - yMin) * (H - TOP - B);
+
+    ctx.font = "11px -apple-system, system-ui, sans-serif";
+    ctx.lineWidth = 1;
+    // Gitter
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    const yd = decimalsFor(yStep);
+    for (let val = yMin; val <= yMax + 1e-9; val += yStep){
+      ctx.strokeStyle = Math.abs(val) < 1e-9 ? "#9ca3af" : "#eef0f3";
+      ctx.beginPath(); ctx.moveTo(L, Y(val)); ctx.lineTo(W - R, Y(val)); ctx.stroke();
+      ctx.fillStyle = "#6b7280"; ctx.fillText(fmt(val, yd), L - 6, Y(val));
+    }
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    const td = decimalsFor(tStep);
+    for (let t = 0; t <= tMax + 1e-9; t += tStep){
+      ctx.strokeStyle = "#eef0f3";
+      ctx.beginPath(); ctx.moveTo(X(t), TOP); ctx.lineTo(X(t), H - B); ctx.stroke();
+      ctx.fillStyle = "#6b7280"; ctx.fillText(fmt(t, td), X(t), H - B + 6);
+    }
+    ctx.strokeStyle = "#9ca3af";
+    ctx.beginPath(); ctx.moveTo(L, TOP); ctx.lineTo(L, H - B); ctx.stroke();
+    ctx.fillStyle = "#374151"; ctx.font = "12px -apple-system, system-ui, sans-serif";
+    ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillText(kind === "h" ? "h in m" : "v in m/s", 8, 8);
+    ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+    ctx.fillText("t in s", W - R, H - 2);
+    if (T <= 0) return;
+
+    const f = kind === "h" ? h : v;
+    const tc = Math.min(S.t, T);
+    // Kurve bis zur aktuellen Zeit
+    ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    const N = 200;
+    for (let i = 0; i <= N; i++){
+      const t = tc * i / N;
+      const px = X(t), py = Y(f(t));
+      i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    }
+    ctx.stroke();
+    // Blitzpunkte
+    const kmax = flashesSoFar();
+    for (let k = 0; k <= kmax; k++){
+      const t = k * S.dt;
+      const isSel = S.selected === k;
+      ctx.fillStyle = isSel ? "#f59e0b" : "#ffffff";
+      ctx.strokeStyle = isSel ? "#b45309" : "#2563eb"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(X(t), Y(f(t)), isSel ? 5.5 : 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+  }
+
+  // ---------- Tabelle & Ergebnisse ----------
+  const tableEl = document.getElementById("table");
+  let tableKey = "";
+  function updateTable(){
+    if (!S.table) return;
+    const kmax = tEnd() > 0 ? flashesSoFar() : -1;
+    const key = [kmax, S.vec, S.selected, S.dt, S.v0, S.h0, S.g].join("|");
+    if (key === tableKey) return;
+    tableKey = key;
+    let html = "<thead><tr><th>Bild</th><th>t in s</th><th>h in m</th>" + (S.vec ? "<th>v in m/s</th>" : "") + "</tr></thead><tbody>";
+    for (let k = 0; k <= kmax; k++){
+      const t = k * S.dt;
+      html += '<tr data-k="' + k + '"' + (S.selected === k ? ' class="sel"' : "") + "><td>" + k + "</td><td>" + fmt(t, 2) + "</td><td>" + fmt(h(t), 2) + "</td>" +
+              (S.vec ? "<td>" + fmt(v(t), 2) + "</td>" : "") + "</tr>";
+    }
+    if (kmax < 0) html += '<tr><td colspan="4" style="text-align:left;color:#6b7280">Noch keine Blitzbilder.</td></tr>';
+    tableEl.innerHTML = html + "</tbody>";
+    const selRow = tableEl.querySelector("tr.sel");
+    if (selRow) selRow.scrollIntoView({block: "nearest"});
+  }
+  tableEl.addEventListener("click", e => {
+    const tr = e.target.closest("tr[data-k]");
+    if (!tr) return;
+    const k = +tr.dataset.k;
+    S.selected = S.selected === k ? null : k; dirty = true;
+  });
+
+  function updateResults(){
+    const el = document.getElementById("results");
+    const T = tEnd();
+    if (T <= 0){ el.innerHTML = ""; return; }
+    const items = [
+      ["Steigzeit t_S = v₀/g", fmt(Math.max(S.v0, 0) / S.g, 2) + " s"],
+      ["Maximale Höhe h_max", fmt(hMax(), 2) + " m"],
+      ["Flugzeit bis zum Boden", fmt(T, 2) + " s"],
+      ["Aufprallgeschwindigkeit", fmt(-vImpact(), 2) + " m/s"]
+    ];
+    el.innerHTML = items.map(([k, val]) => '<div class="res"><div class="k">' + k + '</div><div class="v">' + val + "</div></div>").join("");
+  }
+
+  // ---------- Bedienung ----------
+  const $ = id => document.getElementById(id);
+  const btnPlay = $("btnPlay");
+  function setRunning(on){
+    S.running = on;
+    btnPlay.textContent = on ? "❚❚ Pause" : "▶ Start";
+  }
+  function reset(){
+    S.t = 0; S.selected = null; setRunning(false); dirty = true;
+  }
+  btnPlay.addEventListener("click", () => {
+    if (tEnd() <= 0) return;
+    if (!S.running && S.t >= tEnd() - 1e-9){ S.t = 0; S.selected = null; }
+    setRunning(!S.running); lastTs = null; dirty = true;
+  });
+  $("btnStep").addEventListener("click", () => {
+    const T = tEnd(); if (T <= 0) return;
+    setRunning(false);
+    if (S.t >= T - 1e-9){ S.t = 0; S.selected = null; dirty = true; return; }
+    const k = Math.floor(S.t / S.dt + 1e-9) + 1;
+    S.t = Math.min(k * S.dt, T); dirty = true;
+  });
+  $("btnReset").addEventListener("click", reset);
+
+  function readParams(){
+    S.v0 = +$("v0").value; S.h0 = +$("h0").value;
+    S.g = +$("g").value; S.dt = +$("dt").value;
+    $("v0Out").textContent = fmt(S.v0, 1) + " m/s";
+    $("h0Out").textContent = fmt(S.h0, 1) + " m";
+    updateResults();
+  }
+  ["v0", "h0", "g", "dt"].forEach(id => $(id).addEventListener("input", () => { readParams(); reset(); }));
+  $("speed").addEventListener("input", () => { S.speed = +$("speed").value; });
+
+  const toggles = {optOffset: "offset", optLabels: "labels", optVec: "vec", optTable: "table", optResults: "results"};
+  for (const [id, key] of Object.entries(toggles)){
+    $(id).addEventListener("change", () => {
+      S[key] = $(id).checked;
+      $("tableCard").classList.toggle("hidden", !S.table);
+      $("resultsCard").classList.toggle("hidden", !S.results);
+      tableKey = ""; dirty = true;
+    });
+  }
+
+  // Blitzbild antippen
+  sceneCv.addEventListener("pointerdown", e => {
+    const rect = sceneCv.getBoundingClientRect();
+    const px = e.clientX - rect.left, py = e.clientY - rect.top;
+    let best = null, bd = 26;
+    for (const gh of ghosts){
+      const d = Math.hypot(gh.x - px, gh.y - py);
+      if (d < bd){ bd = d; best = gh.k; }
+    }
+    S.selected = best === S.selected ? null : best; dirty = true;
+  });
+
+  // ---------- Animation ----------
+  let lastTs = null;
+  function frame(ts){
+    if (S.running){
+      if (lastTs !== null){
+        const T = tEnd();
+        S.t += Math.min(0.1, (ts - lastTs) / 1000) * S.speed;
+        if (S.t >= T){ S.t = T; setRunning(false); }
+      }
+      lastTs = ts; dirty = true;
+    } else lastTs = null;
+
+    if (dirty){
+      dirty = false;
+      $("clock").textContent = fmt(Math.min(S.t, tEnd()), 2);
+      drawScene(); drawChart(chartH, "h"); drawChart(chartV, "v"); updateTable();
+    }
+    requestAnimationFrame(frame);
+  }
+  new ResizeObserver(() => { dirty = true; }).observe(document.body);
+  window.addEventListener("orientationchange", () => { dirty = true; });
+
+  readParams();
+  requestAnimationFrame(frame);
+
+  // ---------- Offline-Betrieb (nur wenn über einen Webserver geladen) ----------
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")){
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
