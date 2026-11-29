@@ -102,11 +102,11 @@
 
       <div class="grid2">
         <label class="field">
-          <span class="row"><span>Abwurfgeschwindigkeit v₀</span><output id="v0Out"></output></span>
+          <span class="row"><span>Abwurfgeschwindigkeit v<sub>y0</sub></span><output id="v0Out"></output></span>
           <input type="range" id="v0" min="0" max="30" step="0.5" value="15">
         </label>
         <label class="field">
-          <span class="row"><span>Abwurfhöhe h₀</span><output id="h0Out"></output></span>
+          <span class="row"><span>Abwurfhöhe y₀</span><output id="h0Out"></output></span>
           <input type="range" id="h0" min="0" max="20" step="0.5" value="0">
         </label>
         <label class="field">
@@ -165,7 +165,7 @@
     <div class="card hidden" id="resultsCard">
       <h2>Ergebnisse</h2>
       <div class="results" id="results"></div>
-      <div class="formula">h(t) = h₀ + v₀·t − ½·g·t² &nbsp;·&nbsp; v(t) = v₀ − g·t &nbsp;·&nbsp; a(t) = −g</div>
+      <div class="formula">y(t) = y₀ + v<sub>y0</sub>·t − ½·g·t² &nbsp;·&nbsp; v<sub>y</sub>(t) = v<sub>y0</sub> − g·t &nbsp;·&nbsp; a<sub>y</sub>(t) = −g</div>
     </div>
   </section>
 </main>
@@ -222,6 +222,38 @@
     ctx.clearRect(0, 0, W, H);
     return {ctx, W, H};
   }
+  // Text mit tiefgestellten Indizes zeichnen: "v_{y0}" bzw. "v_y"
+  function richParts(s){
+    const parts = [], re = /_\{([^}]*)\}|_(.)/g;
+    let last = 0, m;
+    while ((m = re.exec(s))){
+      if (m.index > last) parts.push({t: s.slice(last, m.index), sub: false});
+      parts.push({t: m[1] !== undefined ? m[1] : m[2], sub: true});
+      last = re.lastIndex;
+    }
+    if (last < s.length) parts.push({t: s.slice(last), sub: false});
+    return parts;
+  }
+  function richFonts(ctx){
+    const base = ctx.font, m = base.match(/([\d.]+)px/), size = m ? +m[1] : 12;
+    return {base, size, sub: base.replace(/[\d.]+px/, (size * 0.75).toFixed(1) + "px")};
+  }
+  function richWidth(ctx, s){
+    const f = richFonts(ctx); let w = 0;
+    for (const p of richParts(s)){ ctx.font = p.sub ? f.sub : f.base; w += ctx.measureText(p.t).width; }
+    ctx.font = f.base; return w;
+  }
+  function fillRich(ctx, s, x, y){
+    const f = richFonts(ctx), align = ctx.textAlign, w = richWidth(ctx, s);
+    let cx = align === "right" || align === "end" ? x - w : align === "center" ? x - w / 2 : x;
+    ctx.textAlign = "left";
+    for (const p of richParts(s)){
+      ctx.font = p.sub ? f.sub : f.base;
+      ctx.fillText(p.t, cx, p.sub ? y + f.size * 0.3 : y);
+      cx += ctx.measureText(p.t).width;
+    }
+    ctx.font = f.base; ctx.textAlign = align;
+  }
   function arrow(ctx, x, y1, y2, color){
     const len = y2 - y1;
     if (Math.abs(len) < 2) return;
@@ -266,11 +298,11 @@
     ctx.strokeStyle = "rgba(255,255,255,0.55)";
     ctx.beginPath(); ctx.moveTo(L, Y(top)); ctx.lineTo(L, gy); ctx.stroke();
     ctx.textAlign = "left"; ctx.fillStyle = "rgba(255,255,255,0.7)";
-    ctx.fillText("h in m", 10, 16);
+    ctx.fillText("y in m", 10, 16);
 
     if (T <= 0){
       ctx.fillStyle = "rgba(255,255,255,0.8)"; ctx.textAlign = "center"; ctx.font = "15px system-ui, sans-serif";
-      ctx.fillText("Bitte v₀ > 0 oder h₀ > 0 wählen.", (L + W) / 2, gy / 2);
+      fillRich(ctx, "Bitte v_{y0} > 0 oder y₀ > 0 wählen.", (L + W) / 2, gy / 2);
       ghosts = []; return;
     }
 
@@ -279,7 +311,7 @@
       ctx.setLineDash([5, 5]); ctx.strokeStyle = "rgba(255,255,255,0.3)"; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(L, Y(S.h0)); ctx.lineTo(W - R, Y(S.h0)); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.textAlign = "right"; ctx.textBaseline = "bottom";
-      ctx.fillText("h₀", W - R - 2, Y(S.h0) - 3); ctx.textBaseline = "middle";
+      ctx.fillText("y₀", W - R - 2, Y(S.h0) - 3); ctx.textBaseline = "middle";
     }
 
     // horizontale Anordnung
@@ -354,18 +386,18 @@
       ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(sel.x, sel.y, r + 4, 0, Math.PI * 2); ctx.stroke();
 
-      const lines = ["Bild " + sel.k, "t = " + fmt(sel.t, 2) + " s", "h = " + fmt(h(sel.t), 2) + " m"];
-      if (S.vec) lines.push("v = " + fmt(v(sel.t), 2) + " m/s");
-      if (S.acc) lines.push("a = " + fmt(a(), 2) + " m/s²");
+      const lines = ["Bild " + sel.k, "t = " + fmt(sel.t, 2) + " s", "y = " + fmt(h(sel.t), 2) + " m"];
+      if (S.vec) lines.push("v_y = " + fmt(v(sel.t), 2) + " m/s");
+      if (S.acc) lines.push("a_y = " + fmt(a(), 2) + " m/s²");
       ctx.font = "13px -apple-system, system-ui, sans-serif";
-      const bw = Math.max(...lines.map(s => ctx.measureText(s).width)) + 20, bh = lines.length * 18 + 12;
+      const bw = Math.max(...lines.map(s => richWidth(ctx, s))) + 20, bh = lines.length * 18 + 12;
       let bx = sel.x + r + 12, by = sel.y - bh / 2;
       if (bx + bw > W - 6) bx = sel.x - r - 12 - bw;
       by = Math.max(6, Math.min(gy - bh - 6, by));
       ctx.fillStyle = "rgba(15,23,42,0.92)"; ctx.strokeStyle = "rgba(255,255,255,0.25)"; ctx.lineWidth = 1;
       roundRect(ctx, bx, by, bw, bh, 8); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "top";
-      lines.forEach((s, i) => ctx.fillText(s, bx + 10, by + 8 + i * 18));
+      lines.forEach((s, i) => fillRich(ctx, s, bx + 10, by + 8 + i * 18));
     }
 
     // Info oben rechts
@@ -373,8 +405,8 @@
     ctx.fillStyle = "rgba(255,255,255,0.6)";
     ctx.fillText("Blitzabstand Δt = " + fmt(S.dt, 2) + " s", W - 12, 10);
     let ly = 28;
-    if (S.vec){ ctx.fillStyle = "rgba(56,189,248,1)"; ctx.fillText("↑ Geschwindigkeit v", W - 12, ly); ly += 16; }
-    if (S.acc){ ctx.fillStyle = "rgba(244,114,182,1)"; ctx.fillText("↓ Beschleunigung a", W - 12, ly); }
+    if (S.vec){ ctx.fillStyle = "rgba(56,189,248,1)"; fillRich(ctx, "↑ Geschwindigkeit v_y", W - 12, ly); ly += 16; }
+    if (S.acc){ ctx.fillStyle = "rgba(244,114,182,1)"; fillRich(ctx, "↓ Beschleunigung a_y", W - 12, ly); }
   }
   function roundRect(ctx, x, y, w, hh, rr){
     ctx.beginPath(); ctx.moveTo(x + rr, y); ctx.arcTo(x + w, y, x + w, y + hh, rr); ctx.arcTo(x + w, y + hh, x, y + hh, rr);
@@ -419,7 +451,7 @@
     ctx.beginPath(); ctx.moveTo(L, TOP); ctx.lineTo(L, H - B); ctx.stroke();
     ctx.fillStyle = "#374151"; ctx.font = "12px -apple-system, system-ui, sans-serif";
     ctx.textAlign = "left"; ctx.textBaseline = "top";
-    ctx.fillText(kind === "h" ? "h in m" : kind === "v" ? "v in m/s" : "a in m/s²", 8, 8);
+    fillRich(ctx, kind === "h" ? "y in m" : kind === "v" ? "v_y in m/s" : "a_y in m/s²", 8, 8);
     ctx.textAlign = "right"; ctx.textBaseline = "bottom";
     ctx.fillText("t in s", W - R, H - 2);
     if (T <= 0) return;
@@ -456,7 +488,7 @@
     const key = [kmax, S.vec, S.acc, S.selected, S.dt, S.v0, S.h0, S.g].join("|");
     if (key === tableKey) return;
     tableKey = key;
-    let html = "<thead><tr><th>Bild</th><th>t in s</th><th>h in m</th>" + (S.vec ? "<th>v in m/s</th>" : "") + (S.acc ? "<th>a in m/s²</th>" : "") + "</tr></thead><tbody>";
+    let html = "<thead><tr><th>Bild</th><th>t in s</th><th>y in m</th>" + (S.vec ? "<th>v<sub>y</sub> in m/s</th>" : "") + (S.acc ? "<th>a<sub>y</sub> in m/s²</th>" : "") + "</tr></thead><tbody>";
     for (let k = 0; k <= kmax; k++){
       const t = k * S.dt;
       html += '<tr data-k="' + k + '"' + (S.selected === k ? ' class="sel"' : "") + "><td>" + k + "</td><td>" + fmt(t, 2) + "</td><td>" + fmt(h(t), 2) + "</td>" +
@@ -479,11 +511,11 @@
     const T = tEnd();
     if (T <= 0){ el.innerHTML = ""; return; }
     const items = [
-      ["Steigzeit t_S = v₀/g", fmt(Math.max(S.v0, 0) / S.g, 2) + " s"],
-      ["Maximale Höhe h_max", fmt(hMax(), 2) + " m"],
+      ["Steigzeit t<sub>S</sub> = v<sub>y0</sub>/g", fmt(Math.max(S.v0, 0) / S.g, 2) + " s"],
+      ["Maximale Höhe y<sub>max</sub>", fmt(hMax(), 2) + " m"],
       ["Flugzeit bis zum Boden", fmt(T, 2) + " s"],
       ["Aufprallgeschwindigkeit", fmt(-vImpact(), 2) + " m/s"],
-      ["Beschleunigung a = −g", fmt(-S.g, 2) + " m/s²"]
+      ["Beschleunigung a<sub>y</sub> = −g", fmt(-S.g, 2) + " m/s²"]
     ];
     el.innerHTML = items.map(([k, val]) => '<div class="res"><div class="k">' + k + '</div><div class="v">' + val + "</div></div>").join("");
   }
